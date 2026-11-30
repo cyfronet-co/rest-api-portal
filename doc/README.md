@@ -1,21 +1,26 @@
 # Portal REST API
 Following REST Endpoints are available:
   * `/api/sites/:site_key/grants` - returns information about all grants
-    important for the site (drafts and grants in negociation are not returned)
+    important for the site
+  * `/api/sites/:site_key/grants/:grant_acronym` - returns information about a single grant
   * `/api/sites/:site_key/grants/:grant_acronym/puhuri_projects` - POST endpoint enabling to assign project_id from puhuri to grant
   * `/api/sites/:site_key/allocations` - returns information about all
-    allocations important for the site (drafts and allocations in negociation
-    are not returned)
+    allocations important for the site
   * `/api/sites/:site_key/groups` - returns information about all
     groups in Portal PLGrid.
+  * `/api/sites/:site_key/groups/:group_name` - returns information about a single group
   * `/api/sites/:site_key/lcp_groups` - returns information about all
     groups important for the site.
+  * `/api/sites/:site_key/lcp_groups/:group_name` - returns information about a single lcp group
   * `/api/sites/:site_key/users` - returns information about all users important for the site.
+  * `/api/sites/:site_key/users/:login` - returns information about a single user
   * `/api/services/:service_key/users` - returns information about all users in service
   * `/api/services/:service_key/users/:user_login/accept` - POST endpoint enabling to accept users in `need_confirmation` state
   * `/api/services/:service_key/emails` - POST endpoint enabling to send emails to users within service
   * `/api/users/:user_login/allocations` - returns user active allocations per site (authenticated by keycloak token)
   * `/api/users/:user_login/services` - returns user active services per site (authenticated by keycloak token)
+
+Lists are returned wrapped in an object named after them (`{ "grants": [...] }`); single records are wrapped too (`{ "grant": {...} }`).
 
 ## Authentication
 Each site and service is secured by separate pair of keys which allow to generate signed JWT
@@ -36,7 +41,7 @@ The generated token should be passed as a `Authorization` bearer value.
 print `curl` invocations examples:
 
 ```bash
-pip install pyjwt
+pip install pyjwt cryptography
 ```
 
 ```python
@@ -46,7 +51,7 @@ import datetime
 def generate_curl(site):
     with open(site + '.key', 'rb') as f:
         private_key = f.read()
-    exp = (datetime.datetime.now() + datetime.timedelta(minutes=10)).strftime('%s')
+    exp = datetime.datetime.now(tz=datetime.timezone.utc) + datetime.timedelta(minutes=10)
     encoded = jwt.encode({'name': site, 'exp': exp}, private_key, algorithm='ES512')
 
     print('curl --header "Authorization:Bearer {}" https://portal.plgrid.pl/api/sites/{}/grants'.format(encoded, site))
@@ -84,7 +89,7 @@ we are understand grants in the following statuses: `accepted`, `blocked`,
 
 The Grants API is versioned using a header parameter.
 That means, requested version have to be passed in specific format as a header parameter
-(e.g. `Accepted: v1.0` for the first API version).
+(e.g. `Accept: v1.0` for the first API version).
 If no version is specified or the format is wrong, the first (v1.0) version of API is returned.
 
 ### Endpoint
@@ -115,7 +120,7 @@ If no version is specified or the format is wrong, the first (v1.0) version of A
         project_id: String,
         title: String,
         url: String,
-        amount: Number,
+        amount: String,
         source: String,
 
       },
@@ -123,7 +128,7 @@ If no version is specified or the format is wrong, the first (v1.0) version of A
     ]
   },
   ...
-[
+]
 ```
 
 #### v2.0
@@ -148,7 +153,7 @@ If no version is specified or the format is wrong, the first (v1.0) version of A
         project_id: String,
         title: String,
         url: String,
-        amount: Number,
+        amount: String,
         source: String,
 
       },
@@ -156,7 +161,7 @@ If no version is specified or the format is wrong, the first (v1.0) version of A
     ]
   },
   ...
-[
+]
 ```
 
 ### Statuses meanings
@@ -211,13 +216,7 @@ allocation is active on the site.
     end: Date,
     lastChange: Time,
     status: Enum(accepted, blocked),
-    parameterValues: [
-      {
-        key: String,
-        value: String/Number
-      },
-      ...
-    ]
+    parameterValues: { String: String/Number, ... }
   },
   ...
 ]
@@ -230,8 +229,8 @@ allocation is active on the site.
 
 ## Groups REST API
 
-Groups REST API returns list of all groups that have at least grant with allocation on particular site.
-There are three possible group types that can be returned by the api: `private`, `technical` and `operational`.
+Groups REST API returns list of all groups in Portal PLGrid.
+There are four possible group types that can be returned by the api: `private`, `technical`, `operational` and `commercial`.
 
 ### Statuses meanings
  * `accepted` - accepted group that can be managed and used to create grant (only if it is a private group).
@@ -241,7 +240,7 @@ There are three possible group types that can be returned by the api: `private`,
 
 The Groups API is versioned using a header parameter.
 That means, requested version have to be passed in specific format as a header parameter
-(e.g. `Accepted: v1.0` for the first API version).
+(e.g. `Accept: v1.0` for the first API version).
 If no version is specified or the format is wrong, the first (v1.0) version of API is returned.
 
 ### Endpoint
@@ -308,17 +307,20 @@ Users REST API returns list of all users that have at least one service related 
 This endpoint also returns all user's affiliations with information like type, status, or affiliation's end date.
 
 ### Statuses meaning
- * `accepted` - active user
+ * `need_confirmation` - user waits for confirmation
+ * `active` - active user
  * `blocked` - user blocked by operator
  * `rodo_revoked` - user revoked by RODO
 
 ### Affiliations' types meaning
-* `Affiliations::AcademicUnitEmployee` - affiliation meant for employees of Polish universities having at least a doctoral degree.
-* `Affiliations::InstitutionalUnitEmployee` - affiliation designated for users with at least a doctoral degree who conduct research for a Polish research unit other than universities.
-* `Affiliations::HPCEmployee` - This affiliation is for employees of HPC centres.
-* `Affiliations::Subordinate` - an affiliation for 1st or 2nd degree students conducting research under the guidance of a supervisor with at least a PhD.
-* `Affiliations::PhdStudent` - an affiliation intended for doctoral students with a supervisor with at least a PhD.
-* `Affiliations::ExternalCollaborator` - affiliation intended for users conducting research abroad, cooperating with employees of a Polish scientific unit
+* `Science::Affiliations::AcademicUnitEmployee` - affiliation meant for employees of Polish universities having at least a doctoral degree.
+* `Science::Affiliations::InstitutionalUnitEmployee` - affiliation designated for users with at least a doctoral degree who conduct research for a Polish research unit other than universities.
+* `Science::Affiliations::HPCEmployee` - This affiliation is for employees of HPC centres.
+* `Science::Affiliations::Subordinate` - an affiliation for 1st or 2nd degree students conducting research under the guidance of a supervisor with at least a PhD.
+* `Science::Affiliations::PhdStudent` - an affiliation intended for doctoral students with a supervisor with at least a PhD.
+* `Science::Affiliations::ExternalCollaborator` - affiliation intended for users conducting research abroad, cooperating with employees of a Polish scientific unit
+* `Science::Affiliations::Industry` - affiliation for employees of an industry entity doing research and development that needs high computing power.
+* `Science::Affiliations::PublicAdministration` - affiliation for employees of a Polish unit of the public finance sector.
 
 ### Endpoint
 ```
@@ -391,7 +393,7 @@ Available params:
 Note: mails will be sent only to users within service (active state) even if user is provided as parameter.
 
 ```
-/api/services/:service_key/emails&users[]=user1?users[]=user2?groups[]=group1?groups[]=group2
+/api/services/:service_key/emails?users[]=user1&users[]=user2&groups[]=group1&groups[]=group2
 ```
 
 Mail subject and content should be sent as body parameters:
@@ -418,22 +420,19 @@ Token must be associated with provided `user_login`
 ```
 
 Endpoint returns active user's allocations per site.
-Token must contain `api.access.allocations` scope.
+Token must contain `api.allocations` scope.
 
 ### Schema
 
 ```
     {
-      "allocations": [ {
-        "site_key": {
-          "resource_key": ["allocation_name", "allocation_name"]
-        },
-        "site_key": {
-          "resource_key": ["allocation_name"]
-        }
+      "allocations": [
+        { "site_key": { "resource_key": ["allocation_name", "allocation_name"] } },
+        { "site_key": { "resource_key": ["allocation_name"] } }
       ]
     }
 ```
+
 
 ### Endpoint
 ```
@@ -441,15 +440,15 @@ Token must contain `api.access.allocations` scope.
 ```
 
 Endpoint returns user's active services per site.
-Token must contain `api.access.services` scope.
+Token must contain `api.services` scope.
 
 ### Schema
 
 ```
     {
       "services": [
-        "site_key": ["service_key", "service_key"],
-        "site_key": ["service_key"]
+        { "site_key": ["service_key", "service_key"] },
+        { "site_key": ["service_key"] }
       ]
     }
 ```
